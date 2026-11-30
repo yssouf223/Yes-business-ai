@@ -26,3 +26,5 @@ Le site public reste sur GitHub Pages. Le moteur IA fonctionne dans un Cloudflar
 L'adresse `.workers.dev` devra être ajoutée dans la configuration du site pour connecter le formulaire marketing à l'API. Ne publiez jamais un Cloudflare API token ni une clé Supabase secrète dans GitHub ou dans le navigateur.
 
 <!-- Git-connected deployment trigger: 2026-11-30 -->
+
+<!-- Cloudflare build trigger check: 2026-11-30 19:xx UTC -->
