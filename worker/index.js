@@ -1,201 +1,55 @@
 const ALLOWED_ORIGIN = "https://yssouf223.github.io";
 const MODEL = "@cf/zai-org/glm-4.7-flash";
-const MAX_INPUT = 7000;
-
-function json(data, status = 200, origin = ALLOWED_ORIGIN) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      "content-type": "application/json; charset=utf-8",
-      "cache-control": "no-store",
-      "access-control-allow-origin": origin,
-      "access-control-allow-methods": "POST, OPTIONS",
-      "access-control-allow-headers": "authorization, content-type",
-      "vary": "Origin"
-    }
-  });
-}
-
-function clean(value, max = 500) {
-  return typeof value === "string" ? value.trim().slice(0, max) : "";
-}
-
-export default {
-  async fetch(request, env) {
-    const origin = request.headers.get("Origin") || "";
-    if (origin !== ALLOWED_ORIGIN) return json({ error: "Origine non autorisée." }, 403);
-    if (request.method === "OPTIONS") return new Response(null, {
-      status: 204,
-      headers: {
-        "access-control-allow-origin": ALLOWED_ORIGIN,
-        "access-control-allow-methods": "POST, OPTIONS",
-        "access-control-allow-headers": "authorization, content-type",
-        "access-control-max-age": "86400",
-        "vary": "Origin"
-      }
-    });
-    if (request.method !== "POST") return json({ error: "Méthode non autorisée." }, 405);
-
-    const authorization = request.headers.get("Authorization") || "";
-    if (!authorization.startsWith("Bearer ")) return json({ error: "Connexion requise." }, 401);
-    const accessToken = authorization.slice(7).trim();
-    if (!accessToken || accessToken.length > 5000) return json({ error: "Session invalide." }, 401);
-
-    // Validate the Supabase access token against Auth; never trust a user ID from the browser.
-    let authResponse;
-    try {
-      authResponse = await fetch(env.SUPABASE_URL + "/auth/v1/user", {
-        headers: {
-          "apikey": env.SUPABASE_PUBLISHABLE_KEY,
-          "authorization": "Bearer " + accessToken
-        }
-      });
-    } catch {
-      return json({ error: "Vérification du compte indisponible. Réessaie." }, 503);
-    }
-    if (!authResponse.ok) return json({ error: "Session expirée. Reconnecte-toi." }, 401);
-
-    let body;
-    try {
-      const raw = await request.text();
-      if (raw.length > MAX_INPUT) return json({ error: "Brief trop volumineux." }, 413);
-      body = JSON.parse(raw);
-    } catch {
-      return json({ error: "Requête invalide." }, 400);
-    }
-
-    if (body.mode === "sports") {
-      const sport = ["football", "basketball", "tennis"].includes(body.sport) ? body.sport : "";
-      const home = clean(body.home, 100);
-      const away = clean(body.away, 100);
-      const competition = clean(body.competition, 120);
-      const market = clean(body.market, 120);
-      const selection = clean(body.selection, 120);
-      const stats = clean(body.stats, 3500);
-      const odds = Number(body.odds);
-      const probability = Number(body.probability);
-      if (!sport || !home || !away || !market || !selection || !stats ||
-          !Number.isFinite(odds) || odds <= 1 || odds > 1000 ||
-          !Number.isFinite(probability) || probability <= 0 || probability >= 100) {
-        return json({ error: "Renseigne les équipes, le marché, la sélection, les statistiques, une cote supérieure à 1 et une probabilité entre 1 et 99 %." }, 400);
-      }
-      const implied = 100 / odds;
-      const edge = probability - implied;
-      const ev = ((probability / 100) * odds - 1) * 100;
-      const sportName = { football: "football", basketball: "basketball", tennis: "tennis" }[sport];
-      const system = [
-        "Tu es un analyste sportif quantitatif prudent pour YES PRONOSTICS AI.",
-        "Tu analyses uniquement les informations fournies par l'utilisateur. Tu n'as pas accès ici aux calendriers, blessures, compositions, résultats ou cotes en temps réel.",
-        "N'invente aucun fait, aucune statistique, aucune blessure, aucun classement, aucune forme récente et aucune source.",
-        "La probabilité estimée est une hypothèse fournie par l'utilisateur, pas une vérité vérifiée. Ne la présente jamais comme une probabilité calculée par toi.",
-        "Explique les limites des données, distingue faits fournis et interprétation, et signale quand les éléments sont insuffisants.",
-        "Ne garantis jamais un gain. Si la valeur attendue est négative ou l'écart faible, recommande de s'abstenir plutôt que de forcer un pari.",
-        "Réponds en français avec un ton professionnel, structuré et concis."
-      ].join(" ");
-      const prompt = [
-        "Produis une fiche d'analyse pré-match.",
-        "Sport : " + sportName,
-        "Compétition : " + (competition || "non précisée"),
-        "Rencontre : " + home + " — " + away,
-        "Marché : " + market,
-        "Sélection évaluée : " + selection,
-        "Cote décimale proposée : " + odds,
-        "Probabilité estimée saisie par l'utilisateur : " + probability + "%",
-        "Probabilité implicite brute de la cote (sans correction de marge) : " + implied.toFixed(2) + "%",
-        "Écart estimé utilisateur - probabilité implicite brute : " + edge.toFixed(2) + " points",
-        "Valeur attendue théorique selon l'estimation saisie : " + ev.toFixed(2) + "% par unité misée",
-        "Statistiques et contexte fournis par l'utilisateur : " + stats,
-        "Présente : résumé, éléments favorables, risques/éléments défavorables, lecture de la cote, verdict prudent (valeur potentielle / neutre / à éviter), données manquantes à vérifier. Ne modifie pas les chiffres fournis et rappelle que l'estimation de probabilité vient de l'utilisateur."
-      ].join("\n");
-      try {
-        const result = await env.AI.run(MODEL, {
-          messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
-          max_completion_tokens: 1400,
-          temperature: 0.35,
-          chat_template_kwargs: { enable_thinking: false }
-        });
-        let content = "";
-        if (typeof result === "string") content = result;
-        else if (typeof result?.response === "string") content = result.response;
-        else if (typeof result?.output === "string") content = result.output;
-        else if (typeof result?.choices?.[0]?.message?.content === "string") content = result.choices[0].message.content;
-        else if (typeof result?.choices?.[0]?.text === "string") content = result.choices[0].text;
-        else if (Array.isArray(result?.content)) content = result.content.map(p => p?.text || "").join("");
-        if (!content.trim()) return json({ error: "Le moteur IA n'a pas renvoyé d'analyse. Réessaie." }, 502);
-        return json({ content: content.trim(), metrics: { implied_probability: Number(implied.toFixed(2)), edge: Number(edge.toFixed(2)), expected_value: Number(ev.toFixed(2)) }, model: MODEL });
-      } catch (error) {
-        const message = String(error?.message || "");
-        if (/limit|quota|neuron/i.test(message)) return json({ error: "La limite gratuite quotidienne du moteur IA est atteinte. Réessaie après la réinitialisation." }, 429);
-        return json({ error: "Le moteur IA est temporairement indisponible. Réessaie dans quelques instants." }, 502);
-      }
-    }
-
-    const business = clean(body.business, 120);
-    const product = clean(body.product, 500);
-    const audience = clean(body.audience, 300);
-    const format = clean(body.format, 80);
-    const tone = clean(body.tone, 80);
-    const language = ["fr", "bm", "en"].includes(body.language) ? body.language : "fr";
-    if (!business || !product || !format || !tone) {
-      return json({ error: "Renseigne l’entreprise, le produit, le format et le ton." }, 400);
-    }
-
-    const languageName = { fr: "français", bm: "bamanankan (bambara)", en: "anglais" }[language];
-    const system = [
-      "Tu es le directeur de création et rédacteur marketing de YES BUSINESS AI, un service destiné aux petites entreprises africaines.",
-      "Rédige un contenu commercial professionnel, naturel, concret et prêt à publier.",
-      "N'invente jamais de prix, promotion, adresse, numéro, certification, garantie, stock, résultat, témoignage ou caractéristique absente des informations fournies.",
-      "Si une information manque, ne la suppose pas. Évite les clichés et les formulations exagérées.",
-      "Respecte précisément la langue demandée. Pour le bamanankan, utilise un bambara simple et naturel; ne remplace pas le bambara par du français.",
-      "Ne donne pas d'explication sur ton processus. Retourne uniquement le contenu final demandé."
-    ].join(" ");
-    const prompt = [
-      "Prépare un contenu marketing dans la langue suivante : " + languageName + ".",
-      "Entreprise : " + business,
-      "Produit ou service : " + product,
-      "Clientèle visée : " + (audience || "non précisée"),
-      "Format : " + format,
-      "Ton : " + tone,
-      "Structure le résultat pour qu'il soit facile à lire sur téléphone. Ajoute un appel à l'action adapté, sans inventer de coordonnées.",
-      "Si le format est une publicité, propose un titre accrocheur et un texte. Si c'est une publication sociale, rédige une publication prête à poster. Si c'est WhatsApp, rédige un message direct et naturel."
-    ].join("\n");
-
-    try {
-      const result = await env.AI.run(MODEL, {
-        messages: [
-          { role: "system", content: system },
-          { role: "user", content: prompt }
-        ],
-        max_completion_tokens: 1200,
-        temperature: 0.65,
-        chat_template_kwargs: { enable_thinking: false }
-      });
-      // Workers AI chat models can return either a simple response or an OpenAI-style choices array.
-      let content = "";
-      if (typeof result === "string") {
-        content = result;
-      } else if (typeof result?.response === "string") {
-        content = result.response;
-      } else if (typeof result?.output === "string") {
-        content = result.output;
-      } else if (typeof result?.choices?.[0]?.message?.content === "string") {
-        content = result.choices[0].message.content;
-      } else if (typeof result?.choices?.[0]?.text === "string") {
-        content = result.choices[0].text;
-      } else if (Array.isArray(result?.content)) {
-        content = result.content
-          .filter((part) => part && (part.type === "text" || typeof part.text === "string"))
-          .map((part) => part.text || "")
-          .join("");
-      }
-      if (!content || typeof content !== "string" || !content.trim()) {
-        return json({ error: "Le moteur IA n'a pas renvoyé de texte. Réessaie." }, 502);
-      }
-      return json({ content: content.trim(), model: MODEL });
-    } catch (error) {
-      const message = String(error?.message || "");
-      if (/limit|quota|neuron/i.test(message)) return json({ error: "La limite gratuite quotidienne du moteur IA est atteinte. Réessaie après la réinitialisation." }, 429);
-      return json({ error: "Le moteur IA est temporairement indisponible. Réessaie dans quelques instants." }, 502);
-    }
-  }
-};
+const SPORT_API = "https://sportscore.com";
+function json(data,status=200){return new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","access-control-allow-origin":ALLOWED_ORIGIN,"access-control-allow-methods":"POST, OPTIONS","access-control-allow-headers":"authorization, content-type","vary":"Origin"}});}
+function val(o,keys){for(const k of keys){const v=o?.[k];if(v!==undefined&&v!==null&&v!=="")return v;}return null;}
+function name(v){return typeof v==="string"?v:(val(v,["name","display_name","short_name","title","full_name"])||"");}
+function idOf(m){return String(val(m,["id","fixture_id","match_id","event_id","slug"])||"");}
+function dateOf(m){const v=val(m,["start_time","kickoff","date","datetime","match_date","timestamp","start_at","scheduled_at","utc_date"]);if(typeof v==="number")return new Date(v<1e12?v*1000:v);return v?new Date(v):null;}
+function team(m,side){return val(m,side==="home"?["home_team","home","team_home","homeTeam","participant1","player1"]:["away_team","away","team_away","awayTeam","participant2","player2"])||{};}
+function slug(t){return val(t,["slug","team_slug","url_slug","player_slug"]);}
+function rowsOf(p){let a=p?.matches||p?.fixtures||p?.data||p?.results||[];if(!Array.isArray(a))a=a?.matches||a?.fixtures||a?.data||[];return Array.isArray(a)?a:[];}
+async function getJson(url){const r=await fetch(url,{headers:{"accept":"application/json"}});if(!r.ok)throw new Error("Source sportive indisponible ("+r.status+")");return r.json();}
+async function recentTeam(sport,t){const s=slug(t);if(!s)return {available:false,reason:"Identifiant équipe/joueur absent de la source"};try{const p=await getJson(SPORT_API+"/api/widget/team/?sport="+encodeURIComponent(sport)+"&slug="+encodeURIComponent(s)+"&limit=12");const all=rowsOf(p);const now=Date.now();const past=all.filter(m=>{const d=dateOf(m),st=String(val(m,["status","state","match_status"])||"").toLowerCase();return d&&d.getTime()<now&&/finish|ended|complete|ft|final/.test(st);}).slice(0,8);return {available:past.length>0,slug:s,recent:past.map(m=>({date:dateOf(m)?.toISOString(),home:name(team(m,"home")),away:name(team(m,"away")),home_score:val(m,["home_score","score_home","home_points"]),away_score:val(m,["away_score","score_away","away_points"]),status:val(m,["status","state"])}))};}catch(e){return {available:false,reason:String(e.message||e)};}}
+function extractText(r){if(typeof r==="string")return r;if(typeof r?.response==="string")return r.response;if(typeof r?.output==="string")return r.output;if(typeof r?.choices?.[0]?.message?.content==="string")return r.choices[0].message.content;if(Array.isArray(r?.content))return r.content.map(x=>x?.text||"").join("");return "";}
+export default {async fetch(request,env){
+ const origin=request.headers.get("Origin")||"";
+ if(origin!==ALLOWED_ORIGIN)return json({error:"Origine non autorisée."},403);
+ if(request.method==="OPTIONS")return new Response(null,{status:204,headers:{"access-control-allow-origin":ALLOWED_ORIGIN,"access-control-allow-methods":"POST, OPTIONS","access-control-allow-headers":"authorization, content-type","access-control-max-age":"86400","vary":"Origin"}});
+ if(request.method!=="POST")return json({error:"Méthode non autorisée."},405);
+ let body;try{const raw=await request.text();if(raw.length>12000)return json({error:"Requête trop volumineuse."},413);body=JSON.parse(raw);}catch{return json({error:"Requête invalide."},400);}
+ if(body.mode!=="analyze_fixture")return json({error:"Seule l'analyse automatique d'un match programmé est disponible."},400);
+ const sport=["football","basketball","tennis"].includes(body.sport)?body.sport:"";
+ const submitted=body.fixture;
+ if(!sport||!submitted||typeof submitted!=="object")return json({error:"Match invalide."},400);
+ const kickoff=dateOf(submitted),fixtureId=idOf(submitted);
+ if(!kickoff||!Number.isFinite(kickoff.getTime())||kickoff.getTime()<=Date.now()||!fixtureId)return json({error:"Seuls les matchs programmés et identifiables peuvent être analysés."},400);
+ const home=team(submitted,"home"),away=team(submitted,"away"),homeName=name(home),awayName=name(away);
+ if(!homeName||!awayName)return json({error:"Les participants du match ne sont pas identifiables dans la source."},422);
+ try{
+   const date=kickoff.toISOString().slice(0,10);
+   const p=await getJson(SPORT_API+"/api/v1/fixtures/?sport="+sport+"&date="+date+"&status=upcoming&limit=100");
+   const verified=rowsOf(p).find(m=>idOf(m)===fixtureId);
+   if(!verified)return json({error:"Ce match n'est plus confirmé comme rencontre à venir par la source sportive. Actualisez le calendrier."},409);
+   const [homeForm,awayForm]=await Promise.all([recentTeam(sport,home),recentTeam(sport,away)]);
+   const comp=val(verified,["competition","league","tournament","competition_name"]);
+   const matchData={sport,competition:typeof comp==="object"?name(comp):comp,kickoff:kickoff.toISOString(),home:homeName,away:awayName,source:"SportScore",home_recent_form:homeForm,away_recent_form:awayForm,fixture_context:{id:fixtureId,status:val(verified,["status","state"]),venue:val(verified,["venue","stadium"]),round:val(verified,["round","stage"])}};
+   const system=[
+    "Tu es le moteur d'analyse sportive de YES PRONOSTICS AI. Réponds exclusivement en français.",
+    "Tu reçois un match réel confirmé à venir et des historiques de résultats récupérés depuis SportScore.",
+    "N'invente aucune statistique, blessure, composition, cote, classement, confrontation directe ou donnée absente.",
+    "Choisis automatiquement le marché le plus raisonnable parmi ceux que les données permettent réellement d'évaluer. Si les données sont trop faibles, choisis marché 'Aucune sélection fiable' et sélection 'S'abstenir'.",
+    "Les probabilités sont des estimations heuristiques issues uniquement des informations reçues, jamais des certitudes ni des probabilités calibrées. Si aucun historique fiable n'est fourni, ne donne pas de pourcentage artificiellement précis: probability doit être null et confidence 'Données insuffisantes'.",
+    "Pour football, options possibles: 1X2 (sélection 1, X ou 2), Double chance, Plus/Moins 2.5 uniquement si scores récents disponibles, BTTS uniquement si scores récents disponibles. Basketball/tennis: vainqueur du match uniquement si historique suffisant.",
+    "Ne propose jamais de cote inventée. Ne promets jamais de gain. Signale les limites et recommande de s'abstenir si les éléments sont faibles.",
+    "Retourne uniquement un objet JSON valide avec les clés: market, selection, probability (nombre 1-99 ou null), confidence (Faible/Moyenne/Élevée/Données insuffisantes), verdict, content. content doit être une fiche lisible avec faits de la source, lecture des historiques, pronostic, risques et limites."
+   ].join(" ");
+   const prompt="Analyse ce match et choisis toi-même le marché et la sélection. Données vérifiées:\n"+JSON.stringify(matchData);
+   const result=await env.AI.run(MODEL,{messages:[{role:"system",content:system},{role:"user",content:prompt}],max_completion_tokens:1600,temperature:0.2,chat_template_kwargs:{enable_thinking:false}});
+   let raw=extractText(result).trim().replace(/^\u0060\u0060\u0060(?:json)?/i,"").replace(/\u0060\u0060\u0060$/,"").trim(),out;
+   try{out=JSON.parse(raw);}catch{return json({error:"Le moteur IA a renvoyé un format invalide. Réessayez."},502);}
+   if(typeof out.content!=="string"||!out.content.trim()||typeof out.market!=="string"||typeof out.selection!=="string")return json({error:"Analyse incomplète. Réessayez."},502);
+   const probability=Number.isFinite(Number(out.probability))&&out.probability!==null?Math.max(1,Math.min(99,Number(out.probability))):null;
+   return json({content:out.content,market:out.market,selection:out.selection,probability,confidence:String(out.confidence||"Non déterminée"),verdict:String(out.verdict||""),fixture_id:fixtureId,source:"SportScore",model:MODEL,verified_at:new Date().toISOString()});
+ }catch(e){const msg=String(e?.message||"");if(/limit|quota|neuron/i.test(msg))return json({error:"La limite gratuite du moteur IA est atteinte. Réessayez plus tard."},429);return json({error:"Analyse impossible : "+msg},502);}
+}};
