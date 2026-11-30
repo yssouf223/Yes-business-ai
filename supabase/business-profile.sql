@@ -1,5 +1,4 @@
--- YES BUSINESS AI: business profile and private campaign history
--- Safe to run again: columns and policies are guarded for repeat execution.
+-- YES BUSINESS AI: profile, private campaign history and generated AI content
 alter table public.profiles
   add column if not exists business_name text,
   add column if not exists industry text,
@@ -21,30 +20,21 @@ create table if not exists public.campaigns (
   content_type text not null,
   business_name text,
   brief text not null,
+  generated_content text,
   created_at timestamptz not null default now()
 );
-
+alter table public.campaigns add column if not exists generated_content text;
 alter table public.campaigns enable row level security;
 revoke all on table public.campaigns from anon, authenticated;
 grant select, insert, delete on table public.campaigns to authenticated;
 
 drop policy if exists "Users can view their own campaigns" on public.campaigns;
-create policy "Users can view their own campaigns"
-  on public.campaigns for select
-  to authenticated
-  using ((select auth.uid()) = user_id);
-
+create policy "Users can view their own campaigns" on public.campaigns
+  for select to authenticated using ((select auth.uid()) = user_id);
 drop policy if exists "Users can create their own campaigns" on public.campaigns;
-create policy "Users can create their own campaigns"
-  on public.campaigns for insert
-  to authenticated
-  with check ((select auth.uid()) = user_id);
-
+create policy "Users can create their own campaigns" on public.campaigns
+  for insert to authenticated with check ((select auth.uid()) = user_id);
 drop policy if exists "Users can delete their own campaigns" on public.campaigns;
-create policy "Users can delete their own campaigns"
-  on public.campaigns for delete
-  to authenticated
-  using ((select auth.uid()) = user_id);
-
-create index if not exists campaigns_user_created_idx
-  on public.campaigns (user_id, created_at desc);
+create policy "Users can delete their own campaigns" on public.campaigns
+  for delete to authenticated using ((select auth.uid()) = user_id);
+create index if not exists campaigns_user_created_idx on public.campaigns (user_id, created_at desc);
