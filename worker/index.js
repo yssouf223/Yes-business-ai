@@ -103,8 +103,25 @@ export default {
         max_tokens: 700,
         temperature: 0.65
       });
-      const content = typeof result === "string" ? result : (result?.response || result?.output || "");
-      if (!content || typeof content !== "string") {
+      // Workers AI chat models can return either a simple response or an OpenAI-style choices array.
+      let content = "";
+      if (typeof result === "string") {
+        content = result;
+      } else if (typeof result?.response === "string") {
+        content = result.response;
+      } else if (typeof result?.output === "string") {
+        content = result.output;
+      } else if (typeof result?.choices?.[0]?.message?.content === "string") {
+        content = result.choices[0].message.content;
+      } else if (typeof result?.choices?.[0]?.text === "string") {
+        content = result.choices[0].text;
+      } else if (Array.isArray(result?.content)) {
+        content = result.content
+          .filter((part) => part && (part.type === "text" || typeof part.text === "string"))
+          .map((part) => part.text || "")
+          .join("");
+      }
+      if (!content || typeof content !== "string" || !content.trim()) {
         return json({ error: "Le moteur IA n'a pas renvoyé de texte. Réessaie." }, 502);
       }
       return json({ content: content.trim(), model: MODEL });
