@@ -100,8 +100,9 @@ export default {
           { role: "system", content: system },
           { role: "user", content: prompt }
         ],
-        max_tokens: 700,
-        temperature: 0.65
+        max_completion_tokens: 1200,
+        temperature: 0.65,
+        chat_template_kwargs: { enable_thinking: false }
       });
       // Workers AI chat models can return either a simple response or an OpenAI-style choices array.
       let content = "";
