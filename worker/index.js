@@ -64,6 +64,72 @@ export default {
       return json({ error: "Requête invalide." }, 400);
     }
 
+    if (body.mode === "sports") {
+      const sport = ["football", "basketball", "tennis"].includes(body.sport) ? body.sport : "";
+      const home = clean(body.home, 100);
+      const away = clean(body.away, 100);
+      const competition = clean(body.competition, 120);
+      const market = clean(body.market, 120);
+      const selection = clean(body.selection, 120);
+      const stats = clean(body.stats, 3500);
+      const odds = Number(body.odds);
+      const probability = Number(body.probability);
+      if (!sport || !home || !away || !market || !selection || !stats ||
+          !Number.isFinite(odds) || odds <= 1 || odds > 1000 ||
+          !Number.isFinite(probability) || probability <= 0 || probability >= 100) {
+        return json({ error: "Renseigne les équipes, le marché, la sélection, les statistiques, une cote supérieure à 1 et une probabilité entre 1 et 99 %." }, 400);
+      }
+      const implied = 100 / odds;
+      const edge = probability - implied;
+      const ev = ((probability / 100) * odds - 1) * 100;
+      const sportName = { football: "football", basketball: "basketball", tennis: "tennis" }[sport];
+      const system = [
+        "Tu es un analyste sportif quantitatif prudent pour YES PRONOSTICS AI.",
+        "Tu analyses uniquement les informations fournies par l'utilisateur. Tu n'as pas accès ici aux calendriers, blessures, compositions, résultats ou cotes en temps réel.",
+        "N'invente aucun fait, aucune statistique, aucune blessure, aucun classement, aucune forme récente et aucune source.",
+        "La probabilité estimée est une hypothèse fournie par l'utilisateur, pas une vérité vérifiée. Ne la présente jamais comme une probabilité calculée par toi.",
+        "Explique les limites des données, distingue faits fournis et interprétation, et signale quand les éléments sont insuffisants.",
+        "Ne garantis jamais un gain. Si la valeur attendue est négative ou l'écart faible, recommande de s'abstenir plutôt que de forcer un pari.",
+        "Réponds en français avec un ton professionnel, structuré et concis."
+      ].join(" ");
+      const prompt = [
+        "Produis une fiche d'analyse pré-match.",
+        "Sport : " + sportName,
+        "Compétition : " + (competition || "non précisée"),
+        "Rencontre : " + home + " — " + away,
+        "Marché : " + market,
+        "Sélection évaluée : " + selection,
+        "Cote décimale proposée : " + odds,
+        "Probabilité estimée saisie par l'utilisateur : " + probability + "%",
+        "Probabilité implicite brute de la cote (sans correction de marge) : " + implied.toFixed(2) + "%",
+        "Écart estimé utilisateur - probabilité implicite brute : " + edge.toFixed(2) + " points",
+        "Valeur attendue théorique selon l'estimation saisie : " + ev.toFixed(2) + "% par unité misée",
+        "Statistiques et contexte fournis par l'utilisateur : " + stats,
+        "Présente : résumé, éléments favorables, risques/éléments défavorables, lecture de la cote, verdict prudent (valeur potentielle / neutre / à éviter), données manquantes à vérifier. Ne modifie pas les chiffres fournis et rappelle que l'estimation de probabilité vient de l'utilisateur."
+      ].join("\n");
+      try {
+        const result = await env.AI.run(MODEL, {
+          messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
+          max_completion_tokens: 1400,
+          temperature: 0.35,
+          chat_template_kwargs: { enable_thinking: false }
+        });
+        let content = "";
+        if (typeof result === "string") content = result;
+        else if (typeof result?.response === "string") content = result.response;
+        else if (typeof result?.output === "string") content = result.output;
+        else if (typeof result?.choices?.[0]?.message?.content === "string") content = result.choices[0].message.content;
+        else if (typeof result?.choices?.[0]?.text === "string") content = result.choices[0].text;
+        else if (Array.isArray(result?.content)) content = result.content.map(p => p?.text || "").join("");
+        if (!content.trim()) return json({ error: "Le moteur IA n'a pas renvoyé d'analyse. Réessaie." }, 502);
+        return json({ content: content.trim(), metrics: { implied_probability: Number(implied.toFixed(2)), edge: Number(edge.toFixed(2)), expected_value: Number(ev.toFixed(2)) }, model: MODEL });
+      } catch (error) {
+        const message = String(error?.message || "");
+        if (/limit|quota|neuron/i.test(message)) return json({ error: "La limite gratuite quotidienne du moteur IA est atteinte. Réessaie après la réinitialisation." }, 429);
+        return json({ error: "Le moteur IA est temporairement indisponible. Réessaie dans quelques instants." }, 502);
+      }
+    }
+
     const business = clean(body.business, 120);
     const product = clean(body.product, 500);
     const audience = clean(body.audience, 300);
