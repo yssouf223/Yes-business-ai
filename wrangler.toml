@@ -1,0 +1,10 @@
+name = "yes-business-ai-api"
+main = "worker/index.js"
+compatibility_date = "2026-11-30"
+
+[ai]
+binding = "AI"
+
+[vars]
+SUPABASE_URL = "https://pxyssdfjzvajuntfmmyw.supabase.co"
+SUPABASE_PUBLISHABLE_KEY = "sb_publishable_fxZyONbjYAeIfCcY1a07hg_6OiM8M4D"
