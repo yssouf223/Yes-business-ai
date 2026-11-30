@@ -26,7 +26,7 @@ async function authAction(action){
   $('signUp').disabled=true;$('signIn').disabled=true;
   try{
     let result;
-    if(action==='signup') result=await supabaseClient.auth.signUp({email,password});
+    if(action==='signup') result=await supabaseClient.auth.signUp({email,password,options:{emailRedirectTo:'https://yssouf223.github.io/Yes-business-ai/'}});
     else result=await supabaseClient.auth.signInWithPassword({email,password});
     if(result.error) throw result.error;
     if(action==='signup'&&!result.data.session)setAuthMessage('Compte créé. Consultez votre e-mail pour confirmer votre inscription.');
