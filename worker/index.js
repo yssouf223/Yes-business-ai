@@ -27,7 +27,15 @@ export default {async fetch(request,env){
  const submitted=body.fixture;
  if(!sport||!submitted||typeof submitted!=="object")return json({error:"Match invalide."},400);
  const kickoff=dateOf(submitted),fixtureId=idOf(submitted);
- if(!kickoff||!Number.isFinite(kickoff.getTime())||kickoff.getTime()<=Date.now()||!fixtureId)return json({error:"Seuls les matchs programmés et identifiables peuvent être analysés."},400);
+ if(!kickoff||!Number.isFinite(kickoff.getTime())||kickoff.getTime()<=Date.now()||!fixtureId){
+   const idKeys=["id","fixture_id","fixtureId","match_id","matchId","event_id","eventId","match_slug","fixture_slug","slug"];
+   const dateKeys=["start_time","kickoff","kickoff_at","utc_kickoff","date","date_utc","datetime","match_date","timestamp","start_timestamp","start_at","scheduled_at","scheduled_timestamp","match_time","time","utc_date","startTime","start","start_date","startDate","start_date_time","startDateTime","date_start","event_date","event_datetime","scheduled_start","scheduledStart","match_datetime"];
+   const presentKeys=Object.keys(submitted).slice(0,50);
+   const idValues=Object.fromEntries(idKeys.filter(k=>submitted[k]!==undefined&&submitted[k]!==null&&submitted[k]!=="").map(k=>[k,submitted[k]]));
+   const dateValues=Object.fromEntries(dateKeys.filter(k=>submitted[k]!==undefined&&submitted[k]!==null&&submitted[k]!=="").map(k=>[k,submitted[k]]));
+   const reason=!fixtureId?"identifiant absent":!kickoff||!Number.isFinite(kickoff.getTime())?"date non reconnue":"date déjà passée";
+   return json({error:"Diagnostic temporaire : "+reason+". Champs reçus : "+presentKeys.join(", ")+". Valeurs ID : "+JSON.stringify(idValues)+". Valeurs date : "+JSON.stringify(dateValues)},400);
+ }
  const home=team(submitted,"home"),away=team(submitted,"away"),homeName=name(home),awayName=name(away);
  if(!homeName||!awayName)return json({error:"Les participants du match ne sont pas identifiables dans la source."},422);
  try{
