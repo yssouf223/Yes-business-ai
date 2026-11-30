@@ -1,26 +1,34 @@
 # YES PRONOSTICS AI
 
-Plateforme d'analyse sportive hybride pour le football, le basketball et le tennis.
+Plateforme mobile-first d'analyse automatique de matchs programmés : football, basketball et tennis.
 
-## Fonctionnalités actuelles
-- Authentification sécurisée avec Supabase.
-- Saisie des statistiques et du contexte vérifiés par l'utilisateur.
-- Calcul de probabilité implicite brute à partir de la cote décimale.
-- Calcul de l'écart entre probabilité estimée et probabilité implicite.
-- Calcul de valeur attendue théorique (EV).
-- Rapport d'analyse IA prudent, sans invention de données.
-- Historique privé des analyses avec Row Level Security Supabase.
+## Parcours
+1. Le visiteur choisit un sport.
+2. L'application affiche les rencontres à venir récupérées depuis SportScore.
+3. Le visiteur sélectionne une rencontre.
+4. Cloudflare Workers AI analyse le match et les historiques d'équipe/joueur accessibles via SportScore, puis choisit automatiquement un marché et une sélection.
+5. Un utilisateur connecté peut enregistrer le pronostic dans son espace privé.
+6. Les pronostics restent « En attente » jusqu'à la récupération d'un score final vérifié. Les marchés dont le résultat ne peut pas être déterminé automatiquement restent en attente.
 
 ## Architecture
-- Interface : GitHub Pages (index.html).
-- Authentification et stockage : Supabase.
-- API d'analyse : Cloudflare Worker (worker/index.js).
-- Modèle : Cloudflare Workers AI.
+- Interface : GitHub Pages (`index.html`).
+- Authentification et historique privé : Supabase Auth + PostgreSQL + RLS.
+- API d'analyse : Cloudflare Worker (`worker/index.js`).
+- Modèle : Cloudflare Workers AI (`@cf/zai-org/glm-4.7-flash`).
+- Calendriers et résultats : SportScore Public API.
 
-## Configuration Supabase
-Exécuter le fichier supabase/sports-predictions.sql dans l'éditeur SQL du projet Supabase pour créer la table privée d'historique.
+## Déploiement
+- Le Worker est défini dans `wrangler.toml`, avec le binding Workers AI `AI`.
+- Les variables Supabase existantes restent configurées dans Wrangler.
+- GitHub Pages sert l'interface depuis la branche `main`.
 
-## Limites importantes
-La version actuelle ne récupère pas automatiquement les calendriers, statistiques, compositions, blessures ou cotes en direct. L'utilisateur doit saisir des données vérifiées et une probabilité estimée. L'IA rédige l'analyse à partir de ces données, mais ne certifie pas cette probabilité. Les probabilités implicites affichées ne sont pas corrigées de la marge du bookmaker.
+## Configuration Supabase obligatoire
+Après mise à jour, ouvrir Supabase Dashboard > SQL Editor et exécuter **le fichier complet** `supabase/sports-predictions.sql`. Le script met à niveau la table d'historique existante sans supprimer les anciennes analyses. Sans cette migration, l'enregistrement des nouveaux pronostics échouera.
 
-Les pronostics sont informatifs et ne garantissent aucun gain. Les paris sportifs comportent un risque de perte.
+## Données et limites
+- SportScore fournit les calendriers et résultats ; un lien visible « Powered by SportScore » est affiché conformément à ses conditions d'utilisation.
+- Les logos sont affichés lorsqu'ils sont présents dans la réponse API ; sinon, l'interface utilise les initiales des participants.
+- L'analyse IA dépend de la présence d'historiques accessibles pour les équipes/joueurs. Si les identifiants ou les données sont absents, le moteur doit signaler l'insuffisance des données plutôt que d'inventer des statistiques.
+- Les probabilités, lorsqu'elles sont proposées, sont des estimations IA heuristiques, non des probabilités garanties ou calibrées. Aucune cote n'est inventée.
+- Le règlement automatique ne classe gagnant/perdant que les marchés vainqueur pris en charge lorsque le score final est disponible. Les autres marchés restent en attente.
+- Les pronostics sont informatifs et ne garantissent aucun gain. Les paris sportifs comportent un risque de perte.
