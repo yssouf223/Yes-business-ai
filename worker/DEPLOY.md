@@ -16,22 +16,27 @@ L'interface publique est servie par GitHub Pages. Le moteur d'analyse football f
 
 - Le fichier `wrangler.toml` définit le nom du Worker, son entrée `worker/index.js` et le binding Workers AI.
 - L'origine autorisée est actuellement `https://yssouf223.github.io` dans `worker/index.js`.
-- Les clés Supabase publiques peuvent être utilisées côté navigateur avec RLS. Ne jamais mettre une clé secrète ou service-role dans le code public.
+- La clé Supabase publishable est publique par conception et peut être utilisée côté navigateur avec RLS. Ne jamais mettre une clé secrète ou service-role dans le code public.
 - Le modèle IA actuel est `@cf/zai-org/glm-4.7-flash`.
 
-## Sécurité et limites actuelles
+## Sécurité — état réel du code audité
 
-- Le Worker accepte les requêtes d'analyse provenant de l'origine GitHub Pages configurée.
-- L'analyse automatique publique n'est pas encore protégée par une authentification utilisateur ni par une limite de débit dédiée. Avant une ouverture commerciale à grande échelle, ajouter une protection anti-abus côté serveur.
-- L'historique utilisateur est protégé par les politiques RLS de Supabase.
-- Le système de paiement n'est pas encore connecté. Le fichier `supabase/billing.sql` prépare uniquement les tables de facturation ; il ne déclenche aucun paiement.
-- Les quotas Workers AI et les limites du fournisseur sportif peuvent interrompre temporairement les analyses.
+Les contrôles ci-dessous sont des prérequis avant une commercialisation. Ne pas considérer le système comme sécurisé pour des utilisateurs payants tant qu'ils ne sont pas traités.
+
+- **Worker :** le code vérifie l'en-tête `Origin`, mais ne valide pas le jeton Bearer Supabase envoyé par le navigateur. CORS n'est pas une authentification et ne protège pas l'endpoint contre les appels directs ou les scripts automatisés.
+- **Worker :** aucune limite de débit dédiée n'est implémentée. Ajouter un contrôle anti-abus côté serveur avant une ouverture publique à grande échelle.
+- **Pronostics :** le script `supabase/sports-predictions.sql` accorde actuellement aux utilisateurs authentifiés les droits UPDATE et DELETE sur leurs propres lignes. La politique RLS limite les lignes à leur propriétaire, mais n'empêche pas ce propriétaire de modifier lui-même `outcome_status`, `actual_result` ou `settled_at`. Le bilan gagnant/perdant n'est donc pas une preuve indépendante de performance.
+- **Règlement :** le navigateur appelle actuellement l'API sportive puis écrit lui-même le résultat dans Supabase. Déplacer cette opération dans un traitement serveur de confiance ; retirer ensuite les droits UPDATE/DELETE du client.
+- **Historique :** la lecture et l'insertion restent limitées à l'utilisateur par les politiques RLS existantes. Cela protège la confidentialité des lignes, mais ne garantit pas leur intégrité.
+- **Paiements :** le système n'est pas connecté. `supabase/billing.sql` prépare uniquement les tables de facturation ; il ne déclenche aucun paiement.
 
 ## Vérifications après déploiement
 
 - Charger la page GitHub Pages sur téléphone et ordinateur.
-- Vérifier que les matchs à venir s'affichent.
+- Vérifier que les matchs à venir s'affichent et que les dates sont cohérentes.
 - Tester l'analyse d'un match confirmé à venir.
 - Vérifier qu'un match sans historique suffisant produit une abstention.
 - Créer un compte, enregistrer un pronostic et vérifier l'historique.
-- Vérifier qu'un résultat n'est réglé qu'après confirmation d'un score final.
+- Vérifier le règlement uniquement avec un score final confirmé par la source.
+- Tester les erreurs API, les quotas et les appels non autorisés.
+- Avant lancement commercial, vérifier qu'un utilisateur ne peut pas falsifier un résultat depuis son navigateur ou via l'API Supabase.
