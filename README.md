@@ -1,34 +1,45 @@
-# YES PRONOSTICS AI
+# YES BUSINESS AI — Football Intelligence
 
-Plateforme mobile-first d'analyse automatique de matchs programmés : football, basketball et tennis.
+YES BUSINESS AI est une plateforme SaaS africaine d'analyse statistique et de pronostics football. Le dépôt conserve le nom de l'entreprise **YES BUSINESS AI** ; le produit de lancement est son module **Football Intelligence**.
 
-## Parcours
-1. Le visiteur choisit un sport.
-2. L'application affiche les rencontres à venir récupérées depuis SportScore.
-3. Le visiteur sélectionne une rencontre.
-4. Cloudflare Workers AI analyse le match et les historiques d'équipe/joueur accessibles via SportScore, puis choisit automatiquement un marché et une sélection.
-5. Un utilisateur connecté peut enregistrer le pronostic dans son espace privé.
-6. Les pronostics restent « En attente » jusqu'à la récupération d'un score final vérifié. Les marchés dont le résultat ne peut pas être déterminé automatiquement restent en attente.
+## Produit
 
-## Architecture
-- Interface : GitHub Pages (`index.html`).
-- Authentification et historique privé : Supabase Auth + PostgreSQL + RLS.
-- API d'analyse : Cloudflare Worker (`worker/index.js`).
-- Modèle : Cloudflare Workers AI (`@cf/zai-org/glm-4.7-flash`).
-- Calendriers et résultats : SportScore Public API.
+- Calendrier automatique des rencontres de football à venir.
+- Priorité d'affichage aux grandes compétitions reconnues.
+- Logos des équipes lorsqu'ils sont fournis par la source.
+- Analyse d'un match à partir des résultats récents vérifiables et des confrontations directes disponibles.
+- Marchés football pris en charge : 1X2, double chance, totaux de buts et les deux équipes marquent.
+- Abstention obligatoire lorsque les données sont insuffisantes.
+- Historique privé des pronostics et règlement après réception d'un score final vérifié.
+- Trois tickets indicatifs : Ultra Safe, Safe et grosses cotes. Aucun ticket n'est créé si les critères minimums ne sont pas atteints.
 
-## Déploiement
-- Le Worker est défini dans `wrangler.toml`, avec le binding Workers AI `AI`.
-- Les variables Supabase existantes restent configurées dans Wrangler.
-- GitHub Pages sert l'interface depuis la branche `main`.
+## Architecture actuelle
 
-## Configuration Supabase obligatoire
-Après mise à jour, ouvrir Supabase Dashboard > SQL Editor et exécuter **le fichier complet** `supabase/sports-predictions.sql`. Le script met à niveau la table d'historique existante sans supprimer les anciennes analyses. Sans cette migration, l'enregistrement des nouveaux pronostics échouera.
+- **Interface :** GitHub Pages, fichier `index.html`.
+- **Authentification et historique :** Supabase Auth + PostgreSQL + Row Level Security.
+- **API d'analyse :** Cloudflare Worker dans `worker/index.js`.
+- **Modèle IA :** Cloudflare Workers AI, `@cf/zai-org/glm-4.7-flash`.
+- **Calendrier, historiques et scores :** SportScore Public API.
 
-## Données et limites
-- SportScore fournit les calendriers et résultats ; un lien visible « Powered by SportScore » est affiché conformément à ses conditions d'utilisation.
-- Les logos sont affichés lorsqu'ils sont présents dans la réponse API ; sinon, l'interface utilise les initiales des participants.
-- L'analyse IA dépend de la présence d'historiques accessibles pour les équipes/joueurs. Si les identifiants ou les données sont absents, le moteur doit signaler l'insuffisance des données plutôt que d'inventer des statistiques.
-- Les probabilités, lorsqu'elles sont proposées, sont des estimations IA heuristiques, non des probabilités garanties ou calibrées. Aucune cote n'est inventée.
-- Le règlement automatique ne classe gagnant/perdant que les marchés vainqueur pris en charge lorsque le score final est disponible. Les autres marchés restent en attente.
-- Les pronostics sont informatifs et ne garantissent aucun gain. Les paris sportifs comportent un risque de perte.
+## Démarrage et déploiement
+
+1. GitHub Pages sert le dépôt depuis la branche `main`.
+2. Le Worker est configuré dans `wrangler.toml` et utilise le binding Workers AI `AI`.
+3. Les variables publiques Supabase sont dans la configuration du projet. Aucune clé secrète ne doit être ajoutée au navigateur.
+4. Exécuter les migrations SQL dans Supabase SQL Editor dans l'ordre indiqué par les fichiers concernés.
+5. Le Worker n'accepte actuellement que les requêtes provenant de l'origine GitHub Pages configurée dans son code.
+
+Voir [worker/DEPLOY.md](worker/DEPLOY.md) pour les étapes de déploiement.
+
+## Données, fiabilité et limites
+
+- Les données de calendrier, historiques et scores dépendent de la disponibilité et de la qualité de SportScore.
+- Les probabilités IA sont des estimations heuristiques, non des probabilités calibrées et encore moins des garanties.
+- Le moteur doit s'abstenir si les deux équipes ne disposent pas d'au moins trois résultats récents vérifiables.
+- Les combinés affichent une estimation indicative obtenue en multipliant les estimations individuelles ; cette approximation ne modélise pas toutes les dépendances entre événements.
+- Les cotes de bookmakers ne sont pas inventées.
+- Les pronostics sont informatifs. Les paris sportifs comportent un risque de perte et aucun gain n'est garanti.
+
+## État du produit
+
+Le dépôt contient un MVP fonctionnel : calendrier, analyses, authentification, enregistrement privé et historique. Les étapes suivantes sont la validation complète de l'API sportive, le contrôle des performances du modèle, les tests de règlement, puis l'intégration d'un prestataire de paiement mobile money adapté aux pays ciblés. Les abonnements ne sont pas considérés comme actifs tant que les paiements et webhooks ne sont pas configurés et testés.
