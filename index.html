@@ -23,7 +23,7 @@ const API='https://yes-business-ai-api.wassolotv.workers.dev';
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
 const $=id=>document.getElementById(id);
 let session=null,sport='football',fixtures=[],selected=null,lastAnalysis=null,filter='all';
-const analysisCache=new Map();let autoRunToken=0;const AUTO_ANALYSIS_LIMIT=8;
+const analysisCache=new Map();let autoRunToken=0;const AUTO_ANALYSIS_LIMIT=5;
 function go(v){document.querySelectorAll('.view').forEach(x=>x.classList.remove('active'));$('view-'+v).classList.add('active');document.querySelectorAll('.nav').forEach(x=>x.classList.toggle('active',x.dataset.view===v));$('crumb').textContent=v==='matches'?'Matchs programmés':v==='results'?'Pronostics':v==='pricing'?'Abonnements':'Analyse IA';window.scrollTo({top:0,behavior:'smooth'});}
 document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>go(b.dataset.view)));
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>go(b.dataset.view)));
