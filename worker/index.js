@@ -33,6 +33,11 @@ export default {async fetch(request,env){
  if(!kickoff||!Number.isFinite(kickoff.getTime())||kickoff.getTime()<=Date.now()||!fixtureId)return json({error:"Seuls les matchs programmés et identifiables peuvent être analysés."},400);
  const home=team(submitted,"home"),away=team(submitted,"away"),homeName=name(home),awayName=name(away);
  if(!homeName||!awayName)return json({error:"Les participants du match ne sont pas identifiables dans la source."},422);
+ if(!env.ANALYSIS_RATE_LIMITER)return json({error:"Protection anti-abus indisponible. Réessayez ultérieurement."},503);
+ let rateDecision;
+ try{rateDecision=await env.ANALYSIS_RATE_LIMITER.limit({key:user.id});}
+ catch{return json({error:"Protection anti-abus temporairement indisponible."},503);}
+ if(!rateDecision.success)return json({error:"Limite atteinte : maximum 5 analyses par minute. Réessayez dans quelques instants."},429);
  try{
    const date=kickoff.toISOString().slice(0,10);
    const p=await getJson(SPORT_API+"/api/v1/fixtures/?sport="+sport+"&date="+date+"&status=upcoming&limit=100");
