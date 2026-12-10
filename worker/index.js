@@ -24,7 +24,7 @@ export default {async fetch(request,env){
  if(request.method!=="POST")return json({error:"Méthode non autorisée."},405);
  let body;try{const raw=await request.text();if(raw.length>12000)return json({error:"Requête trop volumineuse."},413);body=JSON.parse(raw);}catch{return json({error:"Requête invalide."},400);}
  if(body.mode!=="analyze_fixture")return json({error:"Seule l'analyse automatique d'un match programmé est disponible."},400);
- const sport=["football","basketball","tennis"].includes(body.sport)?body.sport:"";
+ const sport=body.sport==="football"?"football":"";
  const submitted=body.fixture;
  if(!sport||!submitted||typeof submitted!=="object")return json({error:"Match invalide."},400);
  const kickoff=dateOf(submitted),fixtureId=idOf(submitted);
