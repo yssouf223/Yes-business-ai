@@ -23,7 +23,7 @@ L'interface publique est servie par GitHub Pages. Le moteur d'analyse football f
 
 Les contrôles ci-dessous sont des prérequis avant une commercialisation. Ne pas considérer le système comme sécurisé pour des utilisateurs payants tant qu'ils ne sont pas traités.
 
-- **Worker :** le code vérifie l'en-tête `Origin`, mais ne valide pas le jeton Bearer Supabase envoyé par le navigateur. CORS n'est pas une authentification et ne protège pas l'endpoint contre les appels directs ou les scripts automatisés.
+- **Worker :** le code vérifie l'origine et valide désormais le jeton Bearer Supabase auprès de l'endpoint Auth `/auth/v1/user`. Les appels sans session valide sont refusés. CORS seul ne serait pas une authentification.
 - **Worker :** aucune limite de débit dédiée n'est implémentée. Ajouter un contrôle anti-abus côté serveur avant une ouverture publique à grande échelle.
 - **Pronostics :** le script `supabase/sports-predictions.sql` accorde actuellement aux utilisateurs authentifiés les droits UPDATE et DELETE sur leurs propres lignes. La politique RLS limite les lignes à leur propriétaire, mais n'empêche pas ce propriétaire de modifier lui-même `outcome_status`, `actual_result` ou `settled_at`. Le bilan gagnant/perdant n'est donc pas une preuve indépendante de performance.
 - **Règlement :** le navigateur appelle actuellement l'API sportive puis écrit lui-même le résultat dans Supabase. Déplacer cette opération dans un traitement serveur de confiance ; retirer ensuite les droits UPDATE/DELETE du client.
@@ -39,6 +39,8 @@ Les contrôles ci-dessous sont des prérequis avant une commercialisation. Ne pa
 5. Vérifier qu'un utilisateur authentifié ne peut plus modifier ni supprimer une ligne et ne peut pas définir `outcome_status`, `actual_result`, `settled_at` ou `outcome_verified`.
 
 Cette migration n'est pas exécutée automatiquement par GitHub. Après son application, les nouveaux pronostics resteront en attente tant que le service de règlement serveur n'est pas déployé. Les anciens résultats seront conservés mais marqués non vérifiés.
+
+Le Worker doit être redéployé sur Cloudflare après cette modification. Le déploiement GitHub Pages ne met pas à jour le Worker.
 
 ## Vérifications après déploiement
 
