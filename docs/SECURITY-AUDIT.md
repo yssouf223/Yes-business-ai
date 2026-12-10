@@ -46,3 +46,25 @@ Les plans tarifaires et les tables de facturation sont préparés, mais aucun pr
 ## Limites de cet audit
 
 Cet audit porte sur les fichiers publics du dépôt GitHub. Il ne donne pas accès aux paramètres réels du projet Supabase, aux secrets Cloudflare, aux journaux du Worker ni à l'état réel des données en base. Aucune migration SQL n'a été exécutée et aucun Worker Cloudflare n'a été déployé pendant cet audit.
+
+
+## Mise à jour — durcissement du 10 décembre 2026
+
+Les changements suivants ont été enregistrés dans le dépôt après l'audit initial :
+
+- `supabase/integrity-hardening.sql` ajoute `outcome_verified`, conserve les anciens résultats mais les marque non vérifiés, retire aux utilisateurs les droits UPDATE et DELETE et limite l'INSERT aux colonnes de pronostic.
+- `index.html` ne tente plus de régler les matchs depuis le navigateur. Les anciens résultats ne sont plus comptés dans le taux de réussite tant qu'ils ne portent pas `outcome_verified = true`. Les cartes les affichent comme « NON VÉRIFIÉ ».
+- Les nouveaux pronostics restent en attente. C'est volontaire : aucun service de règlement serveur n'est encore déployé.
+
+### Action Supabase nécessaire
+
+Le fichier `supabase/integrity-hardening.sql` doit être exécuté dans le SQL Editor du projet Supabase après une sauvegarde. Le commit GitHub ne modifie pas automatiquement la base de données.
+
+### Ce qui reste ouvert
+
+- Développer et déployer un service de règlement serveur utilisant une source de scores finale vérifiée.
+- Lui seul devra pouvoir écrire `outcome_status`, `actual_result`, `settled_at` et `outcome_verified`.
+- Ajouter l'authentification réelle du Worker et une limitation de débit.
+- Vérifier le fonctionnement de bout en bout après exécution de la migration.
+
+Tant que ces étapes ne sont pas réalisées, les taux de réussite doivent être considérés comme indisponibles et les anciens résultats comme non certifiés.
