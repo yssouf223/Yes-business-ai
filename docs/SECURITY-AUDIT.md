@@ -68,3 +68,12 @@ Le fichier `supabase/integrity-hardening.sql` doit être exécuté dans le SQL E
 - Vérifier le fonctionnement de bout en bout après exécution de la migration.
 
 Tant que ces étapes ne sont pas réalisées, les taux de réussite doivent être considérés comme indisponibles et les anciens résultats comme non certifiés.
+
+
+### Mise à jour — authentification du moteur IA
+
+- Le Worker vérifie maintenant le jeton Bearer auprès de Supabase Auth avant de traiter une analyse.
+- L'interface transmet le jeton pour les analyses automatiques et manuelles.
+- Les visiteurs non connectés peuvent encore consulter le calendrier, mais doivent se connecter pour lancer des analyses.
+- Cette protection ne remplace pas une limitation de débit. Le rate limiting reste à mettre en place.
+- Le code Worker n'est pas considéré comme actif tant qu'il n'a pas été redéployé sur Cloudflare et testé avec une session valide et une session expirée.
