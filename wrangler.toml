@@ -8,3 +8,11 @@ binding = "AI"
 [vars]
 SUPABASE_URL = "https://pxyssdfjzvajuntfmmyw.supabase.co"
 SUPABASE_PUBLISHABLE_KEY = "sb_publishable_fxZyONbjYAeIfCcY1a07hg_6OiM8M4D"
+
+[[ratelimits]]
+name = "ANALYSIS_RATE_LIMITER"
+namespace_id = "2026121001"
+
+  [ratelimits.simple]
+  limit = 5
+  period = 60
