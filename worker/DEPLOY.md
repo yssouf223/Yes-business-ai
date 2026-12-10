@@ -30,6 +30,16 @@ Les contrôles ci-dessous sont des prérequis avant une commercialisation. Ne pa
 - **Historique :** la lecture et l'insertion restent limitées à l'utilisateur par les politiques RLS existantes. Cela protège la confidentialité des lignes, mais ne garantit pas leur intégrité.
 - **Paiements :** le système n'est pas connecté. `supabase/billing.sql` prépare uniquement les tables de facturation ; il ne déclenche aucun paiement.
 
+## Migration Supabase à appliquer avant les tests
+
+1. Faire une sauvegarde du projet Supabase.
+2. Ouvrir le SQL Editor du projet.
+3. Exécuter le fichier `supabase/integrity-hardening.sql` depuis le dépôt.
+4. Vérifier que les utilisateurs peuvent toujours lire et insérer leurs propres pronostics.
+5. Vérifier qu'un utilisateur authentifié ne peut plus modifier ni supprimer une ligne et ne peut pas définir `outcome_status`, `actual_result`, `settled_at` ou `outcome_verified`.
+
+Cette migration n'est pas exécutée automatiquement par GitHub. Après son application, les nouveaux pronostics resteront en attente tant que le service de règlement serveur n'est pas déployé. Les anciens résultats seront conservés mais marqués non vérifiés.
+
 ## Vérifications après déploiement
 
 - Charger la page GitHub Pages sur téléphone et ordinateur.
